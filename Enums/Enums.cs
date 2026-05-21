@@ -21,5 +21,6 @@
     {
         Requesting, 
         Accepted,
+        Rejected,
     }
 }

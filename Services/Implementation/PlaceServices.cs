@@ -20,6 +20,8 @@ namespace Bourt.Services.Interface
         {
             var query = _db.Places.AsQueryable();
 
+            query = query.Where(x => x.Status == Enums.PlaceStatus.Accepted);
+
             if (!string.IsNullOrWhiteSpace(request.StringInput))
             {
                 var searchKeyword = request.StringInput.ToLower();
@@ -42,7 +44,6 @@ namespace Bourt.Services.Interface
 
             var places = await query
                 .Include(x => x.OwnerName)
-                .Where(x => x.Status == Enums.PlaceStatus.Accepted)
                 .Skip((request.PageNumber - 1) * request.PageSize)
                 .Take(request.PageSize)
                 .Select(x => new PlaceGetResponseModel
@@ -71,6 +72,8 @@ namespace Bourt.Services.Interface
         {
             var query = _db.Places.AsQueryable();
 
+            //query = query.Where(x => x.Status == Enums.PlaceStatus.Requesting || x.Status == Enums.PlaceStatus.Accepted);
+
             if (!string.IsNullOrWhiteSpace(request.StringInput))
             {
                 var searchKeyword = request.StringInput.ToLower();
@@ -104,7 +107,8 @@ namespace Bourt.Services.Interface
                     Address = x.Address,
                     OpenHour = x.OpenHour.ToString("HH:mm"),
                     CloseHour = x.CloseHour.ToString("HH:mm"),
-                    OwnerName = x.OwnerName.Username
+                    OwnerName = x.OwnerName.Username,
+                    Status = x.Status.ToString(),
                 })
                 .ToListAsync(cancellationToken);
 
@@ -352,13 +356,13 @@ namespace Bourt.Services.Interface
         {
             var placeToChangeStatus = await _db.Places.FirstOrDefaultAsync(x => x.Id == request.PlaceId, cancellationToken);
 
-            if(placeToChangeStatus.Status == Enums.PlaceStatus.Requesting)
+            if(request.StatusTo == Enums.PlaceStatus.Accepted.ToString())
             {
                 placeToChangeStatus.Status = Enums.PlaceStatus.Accepted;
             }
-            else if (placeToChangeStatus.Status == Enums.PlaceStatus.Accepted)
+            else if (request.StatusTo == Enums.PlaceStatus.Rejected.ToString())
             {
-                placeToChangeStatus.Status = Enums.PlaceStatus.Requesting;
+                placeToChangeStatus.Status = Enums.PlaceStatus.Rejected;
             }
 
             await _db.SaveChangesAsync(cancellationToken);

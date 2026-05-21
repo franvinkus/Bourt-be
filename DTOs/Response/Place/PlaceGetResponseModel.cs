@@ -17,5 +17,6 @@
         public string OpenHour { get; set; } = string.Empty;
         public string CloseHour { get; set; } = string.Empty;
         public string OwnerName { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
     }
 }

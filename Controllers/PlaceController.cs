@@ -35,7 +35,7 @@ namespace Bourt.Controllers
         [Authorize(Roles = nameof(Enums.UserRole.Admin))]
         public async Task<IActionResult> GetPlaceAdmin([FromQuery] PlaceGetRequestModel model, CancellationToken cancellationToken)
         {
-            var result = await _service.Get(model, cancellationToken);
+            var result = await _service.GetAdminPlace(model, cancellationToken);
             if (result != null)
             {
                 return Ok(result);
@@ -115,6 +115,22 @@ namespace Bourt.Controllers
             };
 
             var result = await _service.Delete(model, cancellationToken);
+
+            if (result != null)
+            {
+                return Ok(result);
+            }
+            else
+            {
+                return BadRequest(result);
+            }
+        }
+
+        [HttpPatch("change-status")]
+        [Authorize(Roles = nameof(UserRole.Admin))]
+        public async Task<IActionResult> ChangeStatus([FromBody] PlaceChangeStatusRequestModel model, CancellationToken cancellationToken)
+        {
+            var result = await _service.ChangeStatus(model, cancellationToken);
 
             if (result != null)
             {
