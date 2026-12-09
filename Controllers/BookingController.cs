@@ -11,9 +11,9 @@ namespace Bourt.Controllers
     [ApiController]
     public class BookingController : Controller
     {
-        private readonly IBookingServices _services;
+        private readonly IBookingService _services;
 
-        public BookingController(IBookingServices services)
+        public BookingController(IBookingService services)
         {
             _services = services;
         }

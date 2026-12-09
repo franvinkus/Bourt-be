@@ -11,8 +11,8 @@ namespace Bourt.Controllers
     [ApiController]
     public class PlaceController : Controller
     {
-        private readonly IPlaceServices _service;
-        public PlaceController(IPlaceServices services)
+        private readonly IPlaceService _service;
+        public PlaceController(IPlaceService services)
         {
             _service = services;
         }

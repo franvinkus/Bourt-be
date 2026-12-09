@@ -8,11 +8,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Bourt.Services.Implementation
 {
-    public class CourtServices: ICourtServices
+    public class CourtService: ICourtService
     {
         public readonly AppDbContext _db;
 
-        public CourtServices(AppDbContext db)
+        public CourtService(AppDbContext db)
         {
             _db = db;
         }

@@ -7,11 +7,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Bourt.Services.Interface
 {
-    public class PlaceServices: IPlaceServices
+    public class PlaceService: IPlaceService
     {
         private readonly AppDbContext _db;
 
-        public PlaceServices(AppDbContext db)
+        public PlaceService(AppDbContext db)
         {
             _db = db;
         }

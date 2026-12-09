@@ -3,7 +3,7 @@ using Bourt.DTOs.Response.Booking;
 
 namespace Bourt.Services.Interface
 {
-    public interface IBookingServices
+    public interface IBookingService
     {
         Task<BookinGetAllPagedResponseModel> GetAll(BookingGetAllRequestModel request, CancellationToken cancellation);
         Task<BookingGetCustomerPageModel> GetCustomerBooking(BookingGetCustomerRequestModel request, CancellationToken cancellation);

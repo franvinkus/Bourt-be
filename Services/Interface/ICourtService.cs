@@ -3,7 +3,7 @@ using Bourt.DTOs.Response.Court;
 
 namespace Bourt.Services.Implementation
 {
-    public interface ICourtServices
+    public interface ICourtService
     {
         Task<CourtGetDetailsResponseModel> GetDetails(CourtGetDetailsRequestModel request, CancellationToken cancellationToken);
         Task<CourtInsertResponseModel> Insert(CourtInsertRequestModel request, CancellationToken cancellationToken);

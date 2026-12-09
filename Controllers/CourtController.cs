@@ -9,8 +9,8 @@ namespace Bourt.Controllers
     [ApiController]
     public class CourtController : Controller
     {
-        private readonly ICourtServices _service;
-        public CourtController(ICourtServices services)
+        private readonly ICourtService _service;
+        public CourtController(ICourtService services)
         {
             _service = services;
         }

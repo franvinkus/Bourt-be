@@ -8,10 +8,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Bourt.Services.Implementation
 {
-    public class BookingServices: IBookingServices
+    public class BookingService: IBookingService
     {
         private readonly AppDbContext _db;
-        public BookingServices(AppDbContext db)
+        public BookingService(AppDbContext db)
         {
             _db = db;
         }
