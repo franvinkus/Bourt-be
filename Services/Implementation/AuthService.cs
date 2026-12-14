@@ -1,79 +1,33 @@
-﻿using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
-using System.Text;
-using BCrypt.Net;
-using Bourt.Data;
+﻿using Bourt.Data;
 using Bourt.DTOs.Request.User;
 using Bourt.DTOs.Response.User;
 using Bourt.Enums;
 using Bourt.Models;
-using Bourt.Services.Implementation;
+using Bourt.Services.Interface;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
 
-namespace Bourt.Services.Interface
+namespace Bourt.Services.Implementation
 {
-    public class UserServices: IUserServices
+    public class AuthService: IAuthService
     {
         private readonly AppDbContext _db;
         private readonly IConfiguration _configuration;
-        public UserServices(AppDbContext db, IConfiguration configuration) 
+
+        public AuthService(AppDbContext db, IConfiguration configuration)
         {
             _db = db;
             _configuration = configuration;
         }
 
-        public async Task<UserGetPageModel> Get(UserGetRequestModel request, CancellationToken cancellationToken)
-        {
-            var query = _db.Users.AsQueryable();
-
-            if (!string.IsNullOrWhiteSpace(request.StringInput))
-            {
-                var requestInput = request.StringInput.ToLower();
-                query = query.Where(x => x.Username.ToLower().Contains(requestInput));
-            }
-
-            if (!string.IsNullOrEmpty(request.OrderState))
-            {
-                if (request.OrderState == "ASC")
-                {
-                    query = query.OrderBy(x => x.CreatedAt);
-                }
-                else if (request.OrderState == "DESC")
-                {
-                    query = query.OrderByDescending(x => x.CreatedAt);
-                }
-            }
-
-            var totalData = await query.CountAsync(cancellationToken);
-
-            var users = await query
-                .Skip((request.PageNumber - 1) * request.PageSize)
-                .Take(request.PageSize)
-                .Select(x => new UserGetResponseModel
-                {
-                    UserId = x.Id,
-                    UserName = x.Username,
-                    Email = x.Email,
-                    Role = x.Role.ToString(),
-                })
-                .ToListAsync(cancellationToken);
-
-            return new UserGetPageModel
-            {
-                TotalData = totalData,
-                TotalPages = (int)Math.Ceiling(totalData / (double)request.PageSize),
-                CurrentPage = request.PageNumber,
-                Data = users
-            };
-        }
-
-        public async Task<UserRegisterResponseModel> Register (UserRegisterRequestModel request, CancellationToken cancellationToken)
+        public async Task<UserRegisterResponseModel> Register(UserRegisterRequestModel request, CancellationToken cancellationToken)
         {
             var isUsernameExist = await _db.Users
                 .Where(x => x.Username == request.Username || x.Email.ToLower() == request.Email.ToLower())
-                .Select(x => new { x.Username, x.Email})
+                .Select(x => new { x.Username, x.Email })
                 .FirstOrDefaultAsync(cancellationToken);
 
 
@@ -81,9 +35,9 @@ namespace Bourt.Services.Interface
             {
                 if (isUsernameExist.Username.ToLower() == request.Username.ToLower())
                 {
-                    return new UserRegisterResponseModel { Message = "Username is Taken"};
+                    return new UserRegisterResponseModel { Message = "Username is Taken" };
                 }
-                else if (isUsernameExist.Email.ToLower() == request.Email.ToLower()) 
+                else if (isUsernameExist.Email.ToLower() == request.Email.ToLower())
                 {
                     return new UserRegisterResponseModel { Message = "Email is Taken" };
                 }
@@ -139,7 +93,7 @@ namespace Bourt.Services.Interface
         public async Task<UserChangeRoleResponseModel> ChangeRole(UserChangeRoleRequestModel request, CancellationToken cancellationToken)
         {
             var checkUser = await _db.Users.FirstOrDefaultAsync(x => x.Id == request.Userid, cancellationToken);
-            if(checkUser == null)
+            if (checkUser == null)
             {
                 return new UserChangeRoleResponseModel
                 {
@@ -149,7 +103,7 @@ namespace Bourt.Services.Interface
 
             var oldRole = checkUser.Role;
 
-            if(!Enum.TryParse<UserRole>(request.RoleName, true, out var parsedRole))
+            if (!Enum.TryParse<UserRole>(request.RoleName, true, out var parsedRole))
             {
                 return new UserChangeRoleResponseModel
                 {
@@ -191,4 +145,5 @@ namespace Bourt.Services.Interface
             return new JwtSecurityTokenHandler().WriteToken(token);
         }
     }
+}
 }

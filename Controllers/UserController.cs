@@ -14,9 +14,9 @@ namespace Bourt.Controllers
     [ApiController]
     public class UserController : ControllerBase
     {
-        private readonly IUserServices _services;
+        private readonly IUserService _services;
         
-        public UserController(IUserServices services)
+        public UserController(IUserService services)
         {
             _services = services;
         }

@@ -20,10 +20,10 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 //Services
-builder.Services.AddScoped<IUserServices, UserServices>();
-builder.Services.AddScoped<IPlaceServices, PlaceServices>();
-builder.Services.AddScoped<ICourtServices, CourtServices>();
-builder.Services.AddScoped<IBookingServices, BookingServices>();
+builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IPlaceService, PlaceService>();
+builder.Services.AddScoped<ICourtService, CourtService>();
+builder.Services.AddScoped<IBookingService, BookingService>();
 
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

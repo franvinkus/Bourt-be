@@ -3,7 +3,7 @@ using Bourt.DTOs.Response.Place;
 
 namespace Bourt.Services.Implementation
 {
-    public interface IPlaceServices
+    public interface IPlaceService
     {
         Task<PlaceGetPageModel> Get(PlaceGetRequestModel request, CancellationToken cancellationToken);
         Task<PlaceGetPageModel> GetAdminPlace(PlaceGetRequestModel request, CancellationToken cancellationToken);
