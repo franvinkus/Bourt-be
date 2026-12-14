@@ -2,6 +2,7 @@
 using Bourt.DTOs.Request.Place;
 using Bourt.DTOs.Response.Place;
 using Bourt.Models;
+using Bourt.Repositories.Interface;
 using Bourt.Services.Implementation;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,174 +10,77 @@ namespace Bourt.Services.Interface
 {
     public class PlaceService: IPlaceService
     {
-        private readonly AppDbContext _db;
+        private readonly IPlaceRepository _pr;
 
-        public PlaceService(AppDbContext db)
+        public PlaceService(IPlaceRepository pr)
         {
-            _db = db;
+            _pr = pr;
         }
 
         public async Task<PlaceGetPageModel> Get(PlaceGetRequestModel request, CancellationToken cancellationToken)
         {
-            var query = _db.Places.AsQueryable();
+            List<PlaceGetResponseModel> place = new List<PlaceGetResponseModel>();
+            var totalData = 0;
 
-            query = query.Where(x => x.Status == Enums.PlaceStatus.Accepted);
+            var (stringInput, orderState, pageSize, pageNumber) = NormalizePagination(
+                request.StringInput, 
+                request.OrderState, 
+                request.PageSize, 
+                request.PageNumber
+             );
 
-            if (!string.IsNullOrWhiteSpace(request.StringInput))
-            {
-                var searchKeyword = request.StringInput.ToLower();
-                query = query.Where(x => x.Name.ToLower().Contains(searchKeyword));
-            }
-
-            if (!string.IsNullOrEmpty(request.OrderState))
-            {
-                if (request.OrderState == "ASC")
-                {
-                    query = query.OrderBy(x => x.CreatedAt);
-                }
-                else if (request.OrderState == "DESC")
-                {
-                    query = query.OrderByDescending(x => x.CreatedAt);
-                }
-            }
-
-            var totalData = await query.CountAsync(cancellationToken);
-
-            var places = await query
-                .Include(x => x.OwnerName)
-                .Skip((request.PageNumber - 1) * request.PageSize)
-                .Take(request.PageSize)
-                .Select(x => new PlaceGetResponseModel
-                {
-                    PlaceId = x.Id,
-                    Name = x.Name,
-                    Description = x.Description,
-                    City = x.City,
-                    Address = x.Address,
-                    OpenHour = x.OpenHour.ToString("HH:mm"),
-                    CloseHour = x.CloseHour.ToString("HH:mm"),
-                    OwnerName = x.OwnerName.Username
-                })
-                .ToListAsync(cancellationToken);
+            (place, totalData) = await _pr.GetPlacePage(stringInput, orderState, pageSize, pageNumber, cancellationToken);
 
             return new PlaceGetPageModel
             {
                 TotalData = totalData,
-                TotalPage = (int)Math.Ceiling(totalData / (double)request.PageSize),
-                CurrentPage = request.PageNumber,
-                Datas = places
+                TotalPage = (int)Math.Ceiling(totalData / (double)pageSize),
+                CurrentPage = pageNumber,
+                Datas = place
             };
         }
 
         public async Task<PlaceGetPageModel> GetAdminPlace(PlaceGetRequestModel request, CancellationToken cancellationToken)
         {
-            var query = _db.Places.AsQueryable();
+            List<PlaceGetResponseModel> place = new List<PlaceGetResponseModel>();
+            var totalData = 0;
 
-            //query = query.Where(x => x.Status == Enums.PlaceStatus.Requesting || x.Status == Enums.PlaceStatus.Accepted);
+            var (stringInput, orderState, pageSize, pageNumber) = NormalizePagination(
+                request.StringInput,
+                request.OrderState,
+                request.PageSize,
+                request.PageNumber
+                );
 
-            if (!string.IsNullOrWhiteSpace(request.StringInput))
-            {
-                var searchKeyword = request.StringInput.ToLower();
-                query = query.Where(x => x.Name.ToLower().Contains(searchKeyword));
-            }
-
-            if (!string.IsNullOrEmpty(request.OrderState))
-            {
-                if (request.OrderState == "ASC")
-                {
-                    query = query.OrderBy(x => x.CreatedAt);
-                }
-                else if (request.OrderState == "DESC")
-                {
-                    query = query.OrderByDescending(x => x.CreatedAt);
-                }
-            }
-
-            var totalData = await query.CountAsync(cancellationToken);
-
-            var places = await query
-                .Include(x => x.OwnerName)
-                .Skip((request.PageNumber - 1) * request.PageSize)
-                .Take(request.PageSize)
-                .Select(x => new PlaceGetResponseModel
-                {
-                    PlaceId = x.Id,
-                    Name = x.Name,
-                    Description = x.Description,
-                    City = x.City,
-                    Address = x.Address,
-                    OpenHour = x.OpenHour.ToString("HH:mm"),
-                    CloseHour = x.CloseHour.ToString("HH:mm"),
-                    OwnerName = x.OwnerName.Username,
-                    Status = x.Status.ToString(),
-                })
-                .ToListAsync(cancellationToken);
+            (place, totalData) = await _pr.GetAdminPlacePage(stringInput, orderState, pageSize, pageNumber, cancellationToken);
 
             return new PlaceGetPageModel
             {
                 TotalData = totalData,
-                TotalPage = (int)Math.Ceiling(totalData / (double)request.PageSize),
-                CurrentPage = request.PageNumber,
-                Datas = places
+                TotalPage = (int)Math.Ceiling(totalData / (double)pageSize),
+                CurrentPage = pageNumber,
+                Datas = place
             };
         }
 
         public async Task<PlaceGetDetailsResponseModel> GetDetails(PlaceGetDetailsRequestModel request, CancellationToken cancellationToken)
         {
-            var placeDetails = await _db.Places
-                .Where(x => x.Id == request.PlaceId)
-                .Select(x => new
-                {
-                    Name = x.Name,
-                    Description = x.Description,
-                    City = x.City,
-                    Address = x.Address,
-                    OpenHour = x.OpenHour,
-                    CloseHour = x.CloseHour,
-                    OwnerName = x.OwnerName.Username
-                })
-                .FirstOrDefaultAsync(cancellationToken);
+            var placeDetails = await _pr.GetPlaceDetailById(request.PlaceId, cancellationToken);
 
-            if (placeDetails == null) return null;
+            if (placeDetails == null) throw new Exception("Place not found");
 
-            var query = _db.Courts.AsQueryable();
+            List<Courts> courts = new List<Courts>();
+            var totalData = 0;
 
-            query = query.Where(x => x.PlaceId == request.PlaceId);
+            var (stringInput, orderState, pageSize, pageNumber) = NormalizePagination(
+                request.StringInput,
+                request.OrderState,
+                request.PageSize,
+                request.PageNumber
+                );
 
-            if (!string.IsNullOrWhiteSpace(request.StringInput))
-            {
-                var searchKeyword = request.StringInput.ToLower();
-                query = query.Where(x => x.Name.ToLower().Contains(searchKeyword));
-            }
+            (courts, totalData) = await _pr.GetDetailsFilterPage(request.PlaceId, stringInput, orderState, pageSize, pageNumber, cancellationToken);
 
-            if (!string.IsNullOrEmpty(request.OrderState))
-            {
-                if (request.OrderState == "ASC")
-                {
-                    query = query.OrderBy(x => x.CreatedAt);
-                }
-                else if (request.OrderState == "DESC")
-                {
-                    query = query.OrderByDescending(x => x.CreatedAt);
-                }
-            }
-            else
-            {
-                query = query.OrderBy(x => x.Number);
-            }
-
-            var totalDatas = await query.CountAsync(cancellationToken);
-
-            var courts = await query
-                .Skip((request.PageNumber - 1) * request.PageSize)
-                .Take(request.PageSize)
-                .Select(x => new Courts
-                {
-                    CourtId = x.Id,
-                    CourtName = x.Name,
-                    CourtNumber = x.Number,
-                    PricePerHour = x.PricePerHour,
-                }).ToListAsync(cancellationToken);
 
             return new PlaceGetDetailsResponseModel
             {
@@ -186,12 +90,12 @@ namespace Bourt.Services.Interface
                 Address = placeDetails.Address,
                 OpenHour = placeDetails.OpenHour.ToString("HH:mm"),
                 CloseHour = placeDetails.CloseHour.ToString("HH:mm"),
-                OwnerName = placeDetails.OwnerName,
+                OwnerName = placeDetails.OwnerName.Username,
                 PagedCourts = new PagedCourts
                 {
-                    TotalData = totalDatas,
-                    TotalPages = (int)Math.Ceiling(totalDatas / (double)request.PageSize),
-                    CurrentPage = request.PageNumber,
+                    TotalData = totalData,
+                    TotalPages = (int)Math.Ceiling(totalData / (double)pageSize),
+                    CurrentPage = pageNumber,
                     Datas = courts
                 }
             };
@@ -199,85 +103,101 @@ namespace Bourt.Services.Interface
 
         public async Task<PlaceInsertResponseModel> Insert(Guid ownerId, PlaceInsertRequestModel request, CancellationToken cancellationToken)
         {
-            if (string.IsNullOrWhiteSpace(request.City))
+            var (cleanNameInput, cleanCityInput, cleanAddressInput) = NormalizePlaceInputs(request.Name, request.City, request.Address);
+
+            if (string.IsNullOrEmpty(cleanNameInput) || string.IsNullOrEmpty(cleanCityInput) || string.IsNullOrEmpty(cleanAddressInput))
             {
                 return new PlaceInsertResponseModel
                 {
-                    Message = "City of the place located must be inserted"
+                    Message = "Name, City, and Address must be filled"
                 };
             }
 
-            if (string.IsNullOrWhiteSpace(request.Name))
+            if (!TimeOnly.TryParse(request.OpenHour, out var openHour))
             {
                 return new PlaceInsertResponseModel
                 {
-                    Message = "Name of the place must be inserted"
+                    Message = "Invalid open hour format (use HH:mm)"
                 };
             }
 
-            var checkDuplicate = await _db.Places.FirstOrDefaultAsync(x => x.Name.ToLower() == request.Name.ToLower() && x.City.ToLower() == request.City.ToLower(), cancellationToken);
+            if (!TimeOnly.TryParse(request.CloseHour, out var closeHour))
+            {
+                return new PlaceInsertResponseModel
+                {
+                    Message = "Invalid close hour format (use HH:mm)"
+                };
+            }
 
-            if(checkDuplicate != null)
+            if (closeHour <= openHour)
+            {
+                return new PlaceInsertResponseModel
+                {
+                    Message = "Close hour must be later than open hour"
+                };
+            }
+
+            var checkDuplicate = await _pr.IsPlaceNameExist(cleanNameInput, cleanCityInput, cancellationToken);
+
+            if (checkDuplicate)
             {
                 return new PlaceInsertResponseModel
                 {
                     Message = $"There's a place named {request.Name} in {request.City}"
                 };
             }
-            else
+
+            var places = new Place
             {
+                Id = Guid.NewGuid(),
+                OwnerId = ownerId,
+                Name = request.Name,
+                Description = request.Description,
+                City = request.City,
+                Address = request.Address,
+                OpenHour = openHour,
+                CloseHour = closeHour,
+                CreatedAt = DateTime.UtcNow,
+                Status = Enums.PlaceStatus.Requesting,
+            };
 
-                if (string.IsNullOrWhiteSpace(request.Address))
-                {
-                    return new PlaceInsertResponseModel
-                    {
-                        Message = "Address of the place must be inserted"
-                    };
-                }
+            _pr.AddPlace(places);
+            await _pr.SavePlace(cancellationToken);
 
-                if (string.IsNullOrWhiteSpace(request.OpenHour))
-                {
-                    return new PlaceInsertResponseModel
-                    {
-                        Message = "Open hour must be inserted"
-                    };
-                }
-
-                if(string.IsNullOrWhiteSpace(request.CloseHour))
-                {
-                    return new PlaceInsertResponseModel
-                    {
-                        Message = "Close hour must be inserted"
-                    };
-                }
-
-                var places = new Place
-                {
-                    Id = Guid.NewGuid(),
-                    OwnerId = ownerId,
-                    Name = request.Name,
-                    Description = request.Description,
-                    City = request.City,
-                    Address = request.Address,
-                    OpenHour = TimeOnly.Parse(request.OpenHour),
-                    CloseHour = TimeOnly.Parse(request.CloseHour),
-                    CreatedAt = DateTime.UtcNow,
-                    Status = Enums.PlaceStatus.Requesting,
-                };
-
-                _db.Places.Add(places);
-                await _db.SaveChangesAsync(cancellationToken);
-
-                return new PlaceInsertResponseModel
-                {
-                    Message = "Success"
-                };
-            }
+            return new PlaceInsertResponseModel
+            {
+                Message = "Success"
+            };
         }
 
         public async Task<PlaceUpdateResponseModel> Update(PlaceUpdateRequestModel request,  CancellationToken cancellationToken)
         {
-            var check = await _db.Places.FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
+            var (cleanNameInput, cleanCityInput, cleanAddressInput) = NormalizePlaceInputs(request.Name, request.City, request.Address);
+
+            if (string.IsNullOrEmpty(cleanNameInput) || string.IsNullOrEmpty(cleanCityInput) || string.IsNullOrEmpty(cleanAddressInput))
+            {
+                return new PlaceUpdateResponseModel
+                {
+                    Message = "Name, City, and Address must be filled"
+                };
+            }
+
+            if (!TimeOnly.TryParse(request.OpenHour, out var openHour))
+            {
+                return new PlaceUpdateResponseModel
+                {
+                    Message = "Invalid open hour format (use HH:mm)"
+                };
+            }
+
+            if (!TimeOnly.TryParse(request.CloseHour, out var closeHour))
+            {
+                return new PlaceUpdateResponseModel
+                {
+                    Message = "Invalid close hour format (use HH:mm)"
+                };
+            }
+            var check = await _pr.CheckPlaceById(request.Id, cancellationToken);
 
             if (check == null)
             {
@@ -286,45 +206,46 @@ namespace Bourt.Services.Interface
                     Message = "Place not found"
                 };
             }
-            
-            var checkDuplicate = await _db.Places.FirstOrDefaultAsync(x =>
-                    x.Name.ToLower() == request.Name.ToLower() &&
-                    x.City.ToLower() == request.City.ToLower() && 
-                    x.Id != request.Id, cancellationToken);
 
-            if (checkDuplicate != null)
+            if (closeHour <= openHour)
+            {
+                return new PlaceUpdateResponseModel
+                {
+                    Message = "Close hour must be later than open hour"
+                };
+            }
+
+            var checkDuplicate = await _pr.IsPlaceNameExist(cleanNameInput, cleanCityInput, cancellationToken, request.Id);
+
+            if (checkDuplicate)
             {
                 return new PlaceUpdateResponseModel
                 {
                     Message = "Name already taken by another place"
                 };
             }
-            else
+
+            check.Name = request.Name;
+            check.Description = request.Description;
+            check.City = request.City;
+            check.Address = request.Address;
+            check.OpenHour = openHour;
+            check.CloseHour = closeHour;
+            check.UpdateAt = DateTime.UtcNow;
+
+            await _pr.SavePlace(cancellationToken);
+
+            return new PlaceUpdateResponseModel
             {
-                check.Name = request.Name;
-                check.Description = request.Description;
-                check.City = request.City;
-                check.Address = request.Address;
-                check.OpenHour = TimeOnly.Parse(request.OpenHour);
-                check.CloseHour = TimeOnly.Parse(request.CloseHour);
-                check.UpdateAt = DateTime.UtcNow;
-
-                await _db.SaveChangesAsync(cancellationToken);
-
-                return new PlaceUpdateResponseModel
-                {
-                    Message = "Success"
-                };
-            }
+                Message = "Success"
+            };
         }
 
         public async Task<PlaceDeleteResponseModel> Delete(PlaceDeleteRequestModel request, CancellationToken cancellationToken)
         {
-            var place = await _db.Places
-                .Include(x => x.Courts)
-                .FirstOrDefaultAsync(x => x.Id == request.PlaceId, cancellationToken);
+            var place = await _pr.CheckPlaceById(request.PlaceId, cancellationToken);
 
-            if(place == null)
+            if (place == null)
             {
                 return new PlaceDeleteResponseModel
                 {
@@ -332,31 +253,39 @@ namespace Bourt.Services.Interface
                 };
             }
 
-            if(place.Courts.Any() && place.Courts != null)
+            var isCourtsExist = await _pr.IsCourtExist(request.PlaceId);
+
+            if (isCourtsExist)
             {
                 return new PlaceDeleteResponseModel
                 {
                     Message = "Can't delete place when there are still active courts (delete Courts First)"
                 };
             }
-            else
+
+            _pr.DeletePlace(place);
+
+            await _pr.SavePlace(cancellationToken);
+
+            return new PlaceDeleteResponseModel
             {
-                _db.Places.Remove(place);
-
-                await _db.SaveChangesAsync(cancellationToken);
-
-                return new PlaceDeleteResponseModel
-                {
-                    Message = "Success"
-                };
-            }
+                Message = "Success"
+            };
         }
 
         public async Task<PlaceChangeStatusResponseModel> ChangeStatus(PlaceChangeStatusRequestModel request, CancellationToken cancellationToken)
         {
-            var placeToChangeStatus = await _db.Places.FirstOrDefaultAsync(x => x.Id == request.PlaceId, cancellationToken);
+            var placeToChangeStatus = await _pr.CheckPlaceById(request.PlaceId, cancellationToken);
 
-            if(request.StatusTo == Enums.PlaceStatus.Accepted.ToString())
+            if(placeToChangeStatus == null)
+            {
+                return new PlaceChangeStatusResponseModel
+                {
+                    Message = "Place not found"
+                };
+            }
+
+            if (request.StatusTo == Enums.PlaceStatus.Accepted.ToString())
             {
                 placeToChangeStatus.Status = Enums.PlaceStatus.Accepted;
             }
@@ -365,12 +294,38 @@ namespace Bourt.Services.Interface
                 placeToChangeStatus.Status = Enums.PlaceStatus.Rejected;
             }
 
-            await _db.SaveChangesAsync(cancellationToken);
+            await _pr.SavePlace(cancellationToken);
             
             return new PlaceChangeStatusResponseModel
             {
                 Message = "Change status Successfully"
             };
+        }
+
+        private static (string SearchInput, string OrderState, int PageSize, int PageNumber) NormalizePagination(
+        string? stringInput,
+        string? orderState,
+        int pageSize,
+        int pageNumber)
+            {
+                var cleanInput = string.IsNullOrWhiteSpace(stringInput) ? "" : stringInput.Trim();
+                var cleanOrder = orderState?.Trim().ToUpper() == "DESC" ? "DESC" : "ASC";
+                var cleanPageSize = pageSize < 1 ? 10 : pageSize;
+                var cleanPageNumber = pageNumber < 1 ? 1 : pageNumber;
+
+                return (cleanInput, cleanOrder, cleanPageSize, cleanPageNumber);
+            }
+
+        private static (string nameInput, string cityInput, string addressInput) NormalizePlaceInputs(
+            string? nameInput,
+            string? cityInput,
+            string? addressInput)
+        {
+            var cleanNameInput = string.IsNullOrWhiteSpace(nameInput) ? "" : nameInput.Trim();
+            var cleanCityInput = string.IsNullOrWhiteSpace(cityInput) ? "" : cityInput.Trim();
+            var cleanAddressInput = string.IsNullOrWhiteSpace(addressInput) ? "" : addressInput.Trim();
+
+            return (cleanNameInput, cleanCityInput, cleanAddressInput);
         }
     }
 }
