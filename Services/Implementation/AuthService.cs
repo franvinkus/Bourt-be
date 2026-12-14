@@ -3,6 +3,7 @@ using Bourt.DTOs.Request.User;
 using Bourt.DTOs.Response.User;
 using Bourt.Enums;
 using Bourt.Models;
+using Bourt.Repositories.Interface;
 using Bourt.Services.Interface;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -14,22 +15,20 @@ namespace Bourt.Services.Implementation
 {
     public class AuthService: IAuthService
     {
-        private readonly AppDbContext _db;
-        private readonly IConfiguration _configuration;
+        private readonly IAuthRepository _a;
+        private readonly ICryptographyService _cr;
+        private readonly IJwtService _js;
 
-        public AuthService(AppDbContext db, IConfiguration configuration)
+        public AuthService(IAuthRepository a, ICryptographyService cr, IJwtService js)
         {
-            _db = db;
-            _configuration = configuration;
+            _a = a;
+            _cr = cr;
+            _js = js;
         }
 
         public async Task<UserRegisterResponseModel> Register(UserRegisterRequestModel request, CancellationToken cancellationToken)
         {
-            var isUsernameExist = await _db.Users
-                .Where(x => x.Username == request.Username || x.Email.ToLower() == request.Email.ToLower())
-                .Select(x => new { x.Username, x.Email })
-                .FirstOrDefaultAsync(cancellationToken);
-
+            var isUsernameExist = await _a.GetByUsernameOrEmail(request.Username, request.Email, cancellationToken);
 
             if (isUsernameExist != null)
             {
@@ -44,7 +43,7 @@ namespace Bourt.Services.Implementation
             }
             else
             {
-                var passwordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
+                var passwordHash = _cr.HashPassword(request.Password);
 
                 var newUser = new User
                 {
@@ -56,9 +55,8 @@ namespace Bourt.Services.Implementation
                     Role = UserRole.Customer,
                 };
 
-                _db.Users.Add(newUser);
-                await _db.SaveChangesAsync(cancellationToken);
-
+                _a.AddUser(newUser);
+                _a.SaveChanges(cancellationToken);
             }
 
             return new UserRegisterResponseModel
@@ -69,10 +67,9 @@ namespace Bourt.Services.Implementation
 
         public async Task<UserLoginResponseModel> Login(UserLoginRequestModel request, CancellationToken cancellationToken)
         {
-            var checkEmail = await _db.Users.FirstOrDefaultAsync(x => x.Email == request.Email, cancellationToken);
-            bool checkPassword = BCrypt.Net.BCrypt.Verify(request.Password, checkEmail.PasswordHash);
+            var checkEmail = await _a.GetUserByEmail(request.Email, cancellationToken);
 
-            if (checkEmail == null || !checkPassword)
+            if (checkEmail == null || !_cr.VerifyPassword(request.Password, checkEmail.PasswordHash))
             {
                 return new UserLoginResponseModel
                 {
@@ -81,7 +78,7 @@ namespace Bourt.Services.Implementation
             }
             else
             {
-                var token = createToken(checkEmail);
+                var token = _js.CreateToken(checkEmail);
                 return new UserLoginResponseModel
                 {
                     Message = "Success",
@@ -92,7 +89,7 @@ namespace Bourt.Services.Implementation
 
         public async Task<UserChangeRoleResponseModel> ChangeRole(UserChangeRoleRequestModel request, CancellationToken cancellationToken)
         {
-            var checkUser = await _db.Users.FirstOrDefaultAsync(x => x.Id == request.Userid, cancellationToken);
+            var checkUser = await _a.GetByUserId(request.Userid, cancellationToken);
             if (checkUser == null)
             {
                 return new UserChangeRoleResponseModel
@@ -103,47 +100,31 @@ namespace Bourt.Services.Implementation
 
             var oldRole = checkUser.Role;
 
-            if (!Enum.TryParse<UserRole>(request.RoleName, true, out var parsedRole))
+            if (string.IsNullOrEmpty(request.RoleName) 
+                || !Enum.TryParse<UserRole>(request.RoleName, true, out var parsedRole)
+                || !Enum.IsDefined(typeof(UserRole), parsedRole))
             {
+                
                 return new UserChangeRoleResponseModel
                 {
                     Message = "Invalid role name. input either (Admin, Owner, Customer)"
                 };
             }
+            if (oldRole == parsedRole)
+            {
+                return new UserChangeRoleResponseModel
+                {
+                    Message = $"User already has the {parsedRole} role"
+                };
+            }
 
             checkUser.Role = parsedRole;
-            await _db.SaveChangesAsync(cancellationToken);
+            await _a.SaveChanges(cancellationToken);
 
             return new UserChangeRoleResponseModel
             {
                 Message = $"Role has been change from {oldRole} to {parsedRole}"
             };
         }
-
-
-        private string createToken(User user)
-        {
-            var claims = new List<Claim>
-            {
-                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-                new Claim(ClaimTypes.Name, user.Username.ToString()),
-                new Claim(ClaimTypes.Email, user.Email),
-                new Claim(ClaimTypes.Role, user.Role.ToString())
-            };
-
-            var key = new SymmetricSecurityKey(Encoding.UTF8
-                .GetBytes(_configuration.GetSection("AppSettings:Token").Value!));
-
-            var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
-            var token = new JwtSecurityToken(
-                claims: claims,
-                expires: DateTime.Now.AddDays(1),
-                signingCredentials: creds
-            );
-
-            return new JwtSecurityTokenHandler().WriteToken(token);
-        }
     }
-}
 }
