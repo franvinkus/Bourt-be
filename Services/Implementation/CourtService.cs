@@ -1,42 +1,34 @@
-﻿using System.Runtime.CompilerServices;
-using System.Xml.Linq;
-using Bourt.Data;
-using Bourt.DTOs.Request.Court;
+﻿using Bourt.DTOs.Request.Court;
 using Bourt.DTOs.Response.Court;
 using Bourt.Models;
-using Microsoft.EntityFrameworkCore;
+using Bourt.Repositories.Interface;
 
 namespace Bourt.Services.Implementation
 {
     public class CourtService: ICourtService
     {
-        public readonly AppDbContext _db;
+        private readonly ICourtRepository _cr;
 
-        public CourtService(AppDbContext db)
+        public CourtService(ICourtRepository cr)
         {
-            _db = db;
+            _cr = cr;
         }
 
         public async Task<CourtGetDetailsResponseModel> GetDetails(CourtGetDetailsRequestModel request, CancellationToken cancellationToken)
         {
-            var courts = await _db.Courts
-                .Where(p => p.Id == request.CourtId)
-                .Select(x => new CourtGetDetailsResponseModel
-                {
-                    PlaceId = x.PlaceId,
-                    CourtName = x.Name,
-                    CourtNumber = x.Number,
-                    CourtPricePerHour = x.PricePerHour,
-                })
-                .FirstOrDefaultAsync(cancellationToken);
+            var courts = await _cr.GetDetails(request.CourtId, cancellationToken);
+
+            if(courts == null)
+            {
+                throw new Exception("Court not found");
+            }
 
             return courts;
         }
 
         public async Task<CourtInsertResponseModel> Insert(CourtInsertRequestModel request, CancellationToken cancellationToken)
         {
-            var checkCourt = await _db.Courts.Where(x => x.PlaceId == request.PlaceId)
-                .FirstOrDefaultAsync(x => x.Name.ToLower() == request.Name.ToLower(), cancellationToken);
+            var checkCourt = await _cr.CheckCourtByPlaceId(request.PlaceId, request.Name, cancellationToken);
 
             if (checkCourt != null)
             {
@@ -45,68 +37,64 @@ namespace Bourt.Services.Implementation
                     Message = "There's a Court with the same name"
                 };
             }
-            else
+
+            if (string.IsNullOrWhiteSpace(request.Name))
             {
-                if (string.IsNullOrWhiteSpace(request.Name))
-                {
-                    return new CourtInsertResponseModel
-                    {
-                        Message = "Name of the court must be filled"
-                    };
-                }
-
-                var courtNumbers = await _db.Courts.Select(x => x.Number).ToListAsync(cancellationToken);
-
-                var checkNumbers = await _db.Courts
-                    .Where(x => x.PlaceId == request.PlaceId)
-                    .AnyAsync(x => x.Number == request.Number || courtNumbers.Contains(request.Number), cancellationToken);
-
-                if (checkNumbers)
-                {
-                    return new CourtInsertResponseModel
-                    {
-                        Message = "Court's number must be uniqeu"
-                    };
-                }
-
-                if (request.Number <= 0)
-                {
-                    return new CourtInsertResponseModel
-                    {
-                        Message = "Court's number must be filled"
-                    };
-                }
-
-                if (request.PricePerHour <= 0)
-                {
-                    return new CourtInsertResponseModel
-                    {
-                        Message = "Court's price must be filled"
-                    };
-                }
-
-                var newCourt = new Court
-                {
-                    PlaceId = request.PlaceId,
-                    Name = request.Name,
-                    Number = request.Number,
-                    PricePerHour = request.PricePerHour,
-                    CreatedAt = DateTime.UtcNow,
-                };
-
-                _db.Courts.Add(newCourt);
-                await _db.SaveChangesAsync(cancellationToken);
-
                 return new CourtInsertResponseModel
                 {
-                    Message = "Success"
+                    Message = "Name of the court must be filled"
                 };
             }
+
+            if (request.Number <= 0)
+            {
+                return new CourtInsertResponseModel
+                {
+                    Message = "Court's number must be filled"
+                };
+            }
+
+            if (request.PricePerHour <= 0)
+            {
+                return new CourtInsertResponseModel
+                {
+                    Message = "Court's price must be filled"
+                };
+            }
+
+            var checkNumbers = await _cr.IsCourtNumberTaken(request.PlaceId, request.Number, cancellationToken);
+
+            if (checkNumbers)
+            {
+                return new CourtInsertResponseModel
+                {
+                    Message = "Court's number must be unique"
+                };
+            }
+
+
+
+            var newCourt = new Court
+            {
+                PlaceId = request.PlaceId,
+                Name = request.Name,
+                Number = request.Number,
+                PricePerHour = request.PricePerHour,
+                CreatedAt = DateTime.UtcNow,
+            };
+
+            _cr.Insert(newCourt);
+            await _cr.Save(cancellationToken);
+
+            return new CourtInsertResponseModel
+            {
+                Message = "Success"
+            };
         }
 
         public async Task<CourtUpdateResponseModel> Update(CourtUpdateRequestModel request, CancellationToken cancellationToken)
         {
-            var checkCourtExist = await _db.Courts.FirstOrDefaultAsync(x => x.Id == request.CourtId, cancellationToken);
+            var checkCourtExist = await _cr.GetCourtById(request.CourtId, cancellationToken);
 
             if (checkCourtExist == null)
             {
@@ -115,80 +103,74 @@ namespace Bourt.Services.Implementation
                     Message = "Court not found"
                 };
             }
-            else
+
+            if (string.IsNullOrWhiteSpace(request.Name))
             {
-                if (string.IsNullOrWhiteSpace(request.Name))
-                {
-                    return new CourtUpdateResponseModel
-                    {
-                        Message = "Name of the court must be filled"
-                    };
-                }
-
-                var courtNumbers = await _db.Courts.Select(x => x.Number).ToListAsync(cancellationToken);
-
-                var checkNumbers = await _db.Courts
-                    .AnyAsync(x => x.Number == request.Number || courtNumbers.Contains(request.Number) && x.Id != request.CourtId, cancellationToken);
-
-                if (checkNumbers)
-                {
-                    return new CourtUpdateResponseModel
-                    {
-                        Message = "Court's number must be uniqeu"
-                    };
-                }
-
-                if (request.Number <= 0)
-                {
-                    return new CourtUpdateResponseModel
-                    {
-                        Message = "Court's number must be filled"
-                    };
-                }
-
-                if (request.PricePerHour <= 0)
-                {
-                    return new CourtUpdateResponseModel
-                    {
-                        Message = "Court's price must be filled"
-                    };
-                }
-
-                checkCourtExist.Name = request.Name;
-                checkCourtExist.Number = request.Number;
-                checkCourtExist.PricePerHour = request.PricePerHour;
-                checkCourtExist.UpdatedAt = DateTime.UtcNow;
-
-                await _db.SaveChangesAsync(cancellationToken);
-
                 return new CourtUpdateResponseModel
                 {
-                    Message = "Success"
+                    Message = "Name of the court must be filled"
                 };
             }
+
+            if (request.Number <= 0)
+            {
+                return new CourtUpdateResponseModel
+                {
+                    Message = "Court's number must be filled"
+                };
+            }
+
+            if (request.PricePerHour <= 0)
+            {
+                return new CourtUpdateResponseModel
+                {
+                    Message = "Court's price must be filled"
+                };
+            }
+
+            var checkNumbers = await _cr.IsCourtNumberTaken(checkCourtExist.PlaceId, request.Number, cancellationToken, request.CourtId);
+
+            if (checkNumbers)
+            {
+                return new CourtUpdateResponseModel
+                {
+                    Message = "Court's number must be unique"
+                };
+            }
+
+
+            checkCourtExist.Name = request.Name;
+            checkCourtExist.Number = request.Number;
+            checkCourtExist.PricePerHour = request.PricePerHour;
+            checkCourtExist.UpdatedAt = DateTime.UtcNow;
+
+            await _cr.Save(cancellationToken);
+
+            return new CourtUpdateResponseModel
+            {
+                Message = "Success"
+            };
         }
 
         public async Task<CourtDeleteResponseModel> Delete(CourtDeleteRequestModel request,  CancellationToken cancellationToken)
         {
-            var checkId = await _db.Courts.FirstOrDefaultAsync(x => x.Id == request.CourtId, cancellationToken);
+            var checkId = await _cr.GetCourtById(request.CourtId, cancellationToken);
 
-            if(checkId == null)
+            if (checkId == null)
             {
                 return new CourtDeleteResponseModel
                 {
                     Message = "Id not found"
                 };
             }
-            else
-            {
-                _db.Remove(checkId);
-                await _db.SaveChangesAsync(cancellationToken);
 
-                return new CourtDeleteResponseModel
-                {
-                    Message = "Success"
-                };
-            }
+            _cr.Remove(checkId);
+            await _cr.Save(cancellationToken);
+
+            return new CourtDeleteResponseModel
+            {
+                Message = "Success"
+            };
         }
     }
 }
